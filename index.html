@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Face Expression Scanner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Face Expression Scanner</h1>
+    <p>Detects faces and reads expressions in real time, right in your browser.</p>
+  </header>
+
+  <main>
+    <section>
+      <div class="frame" id="frame">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="overlay"></canvas>
+        <div class="scanline"></div>
+        <div id="status">Press “Start camera” to begin</div>
+      </div>
+
+      <div class="controls">
+        <button class="primary" id="startBtn">Start camera</button>
+        <button id="stopBtn" disabled>Stop</button>
+        <button id="snapBtn" disabled>Snapshot</button>
+        <label class="toggle">
+          <input type="checkbox" id="showLandmarks" checked> Show landmarks
+        </label>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="result">
+        <div id="emoji">🙂</div>
+        <div id="label">Waiting…</div>
+        <div id="confidence">No face detected</div>
+      </div>
+
+      <div class="bars" id="bars"></div>
+
+      <div class="stats">
+        <span>Faces: <strong id="faceCount">0</strong></span>
+        <span>FPS: <strong id="fps">0</strong></span>
+      </div>
+
+      <p class="note">
+        Expression recognition is an estimate based on facial muscle cues and may be inaccurate.
+        Processing happens locally in your browser; no video is uploaded.
+      </p>
+    </aside>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

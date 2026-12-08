@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Face Expression Scanner</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --border: #1f2a3c;
+      --text: #e6edf7;
+      --muted: #8a97ab;
+      --accent: #22d3ee;
+      --accent-2: #a78bfa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      padding: 24px 32px 8px;
+      text-align: center;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.9rem;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    header p { color: var(--muted); margin: 6px 0 0; }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+      gap: 24px;
+      padding: 24px 32px 40px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    @media (max-width: 860px) {
+      main { grid-template-columns: 1fr; padding: 16px; }
+    }
+
+    .frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 0 40px rgba(34, 211, 238, 0.08);
+    }
+    .frame video, .frame canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .frame canvas { pointer-events: none; }
+
+    .scanline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      top: 0;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      box-shadow: 0 0 14px var(--accent);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .scanning .scanline {
+      opacity: 1;
+      animation: sweep 2.4s linear infinite;
+    }
+    @keyframes sweep {
+      0% { top: 0%; }
+      100% { top: 100%; }
+    }
+
+    #status {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 10px 18px;
+      background: rgba(11, 15, 23, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 0.95rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .hidden { display: none !important; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 16px;
+    }
+    button {
+      font: inherit;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.2s, opacity 0.2s;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.primary {
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      color: #071018;
+      border: none;
+      font-weight: 600;
+    }
+    label.toggle {
+      color: var(--muted);
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .result {
+      text-align: center;
+    }
+    #emoji {
+      font-size: 4.5rem;
+      line-height: 1;
+      transition: transform 0.2s;
+    }
+    #emoji.pop { transform: scale(1.2); }
+    #label {
+      font-size: 1.6rem;
+      font-weight: 700;
+      margin-top: 8px;
+    }
+    #confidence {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-top: 4px;
+    }
+
+    .bars { display: flex; flex-direction: column; gap: 10px; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 90px 1fr 48px;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+    }
+    .bar-row .name { color: var(--muted); text-transform: capitalize; }
+    .bar-row .pct { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .track {
+      height: 10px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      border-radius: 999px;
+      transition: width 0.15s linear;
+    }
+    .bar-row.top .name { color: var(--text); font-weight: 600; }
+
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+    .stats strong { color: var(--text); }
+
+    .note {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Face Expression Scanner</h1>
+    <p>Detects faces and reads expressions in real time, right in your browser.</p>
+  </header>
+
+  <main>
+    <section>
+      <div class="frame" id="frame">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="overlay"></canvas>
+        <div class="scanline"></div>
+        <div id="status">Press “Start camera” to begin</div>
+      </div>
+
+      <div class="controls">
+        <button class="primary" id="startBtn">Start camera</button>
+        <button id="stopBtn" disabled>Stop</button>
+        <button id="snapBtn" disabled>Snapshot</button>
+        <label class="toggle">
+          <input type="checkbox" id="showLandmarks" checked> Show landmarks
+        </label>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="result">
+        <div id="emoji">🙂</div>
+        <div id="label">Waiting…</div>
+        <div id="confidence">No face detected</div>
+      </div>
+
+      <div class="bars" id="bars"></div>
+
+      <div class="stats">
+        <span>Faces: <strong id="faceCount">0</strong></span>
+        <span>FPS: <strong id="fps">0</strong></span>
+      </div>
+
+      <p class="note">
+        Expression recognition is an estimate based on facial muscle cues and may be inaccurate.
+        Processing happens locally in your browser; no video is uploaded.
+      </p>
+    </aside>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script>
+    const MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights';
+
+    const EMOJI = {
+      neutral: '😐',
+      happy: '😄',
+      sad: '😢',
+      angry: '😠',
+      fearful: '😨',
+      disgusted: '🤢',
+      surprised: '😲'
+    };
+    const EXPRESSIONS = Object.keys(EMOJI);
+
+    const frame = document.getElementById('frame');
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('overlay');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const snapBtn = document.getElementById('snapBtn');
+    const showLandmarks = document.getElementById('showLandmarks');
+    const emojiEl = document.getElementById('emoji');
+    const labelEl = document.getElementById('label');
+    const confEl = document.getElementById('confidence');
+    const barsEl = document.getElementById('bars');
+    const faceCountEl = document.getElementById('faceCount');
+    const fpsEl = document.getElementById('fps');
+
+    let stream = null;
+    let running = false;
+    let modelsLoaded = false;
+    let lastTop = null;
+    let frames = 0;
+    let lastFpsTime = performance.now();
+
+    // Build one bar per expression
+    const barRefs = {};
+    EXPRESSIONS.forEach(name => {
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      row.innerHTML = `
+        <span class="name">${name}</span>
+        <div class="track"><div class="fill"></div></div>
+        <span class="pct">0%</span>`;
+      barsEl.appendChild(row);
+      barRefs[name] = {
+        row,
+        fill: row.querySelector('.fill'),
+        pct: row.querySelector('.pct')
+      };
+    });
+
+    async function loadModels() {
+      statusEl.textContent = 'Loading AI models…';
+      statusEl.classList.remove('hidden');
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+        faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL)
+      ]);
+      modelsLoaded = true;
+    }
+
+    async function startCamera() {
+      startBtn.disabled = true;
+      try {
+        if (!modelsLoaded) await loadModels();
+
+        statusEl.textContent = 'Requesting camera…';
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        await new Promise(resolve => {
+          if (video.videoWidth) return resolve();
+          video.onloadedmetadata = () => resolve();
+        });
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        running = true;
+        frame.classList.add('scanning');
+        statusEl.classList.add('hidden');
+        stopBtn.disabled = false;
+        snapBtn.disabled = false;
+        detectLoop();
+      } catch (err) {
+        console.error(err);
+        statusEl.classList.remove('hidden');
+        statusEl.textContent = err.name === 'NotAllowedError'
+          ? 'Camera permission denied'
+          : 'Could not start: ' + err.message;
+        startBtn.disabled = false;
+      }
+    }
+
+    function stopCamera() {
+      running = false;
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      stream = null;
+      video.srcObject = null;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      frame.classList.remove('scanning');
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = 'Camera stopped';
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      snapBtn.disabled = true;
+      resetPanel();
+    }
+
+    function resetPanel() {
+      emojiEl.textContent = '🙂';
+      labelEl.textContent = 'Waiting…';
+      confEl.textContent = 'No face detected';
+      faceCountEl.textContent = '0';
+      EXPRESSIONS.forEach(n => updateBar(n, 0, false));
+      lastTop = null;
+    }
+
+    function updateBar(name, value, isTop) {
+      const r = barRefs[name];
+      r.fill.style.width = (value * 100).toFixed(1) + '%';
+      r.pct.textContent = Math.round(value * 100) + '%';
+      r.row.classList.toggle('top', isTop);
+    }
+
+    function drawOverlay(detections) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const displaySize = { width: canvas.width, height: canvas.height };
+      const resized = faceapi.resizeResults(detections, displaySize);
+
+      resized.forEach(det => {
+        const box = det.detection.box;
+
+        // Bounding box
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+        // Corner accents for a "scanner" look
+        const c = Math.min(box.width, box.height) * 0.2;
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#a78bfa';
+        [
+          [box.x, box.y, c, 0, 0, c],
+          [box.x + box.width, box.y, -c, 0, 0, c],
+          [box.x, box.y + box.height, c, 0, 0, -c],
+          [box.x + box.width, box.y + box.height, -c, 0, 0, -c]
+        ].forEach(([x, y, dx1, dy1, dx2, dy2]) => {
+          ctx.beginPath();
+          ctx.moveTo(x + dx1, y + dy1);
+          ctx.lineTo(x, y);
+          ctx.lineTo(x + dx2, y + dy2);
+          ctx.stroke();
+        });
+
+        // Landmarks
+        if (showLandmarks.checked) {
+          ctx.fillStyle = 'rgba(34, 211, 238, 0.9)';
+          det.landmarks.positions.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        // Expression label above the box
+        const top = topExpression(det.expressions);
+        const text = `${top.name} ${Math.round(top.value * 100)}%`;
+        ctx.font = '600 16px system-ui, sans-serif';
+        const tw = ctx.measureText(text).width + 16;
+        const ty = Math.max(0, box.y - 28);
+        ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
+        ctx.fillRect(box.x, ty, tw, 24);
+        ctx.fillStyle = '#e6edf7';
+        ctx.fillText(`${EMOJI[top.name]} ${text}`, box.x + 8, ty + 17);
+      });
+    }
+
+    function topExpression(expressions) {
+      let best = { name: 'neutral', value: 0 };
+      for (const name of EXPRESSIONS) {
+        const value = expressions[name];
+        if (value > best.value) best = { name, value };
+      }
+      return best;
+    }
+
+    function updatePanel(detections) {
+      faceCountEl.textContent = detections.length;
+
+      if (!detections.length) {
+        labelEl.textContent = 'No face detected';
+        confEl.textContent = 'Look at the camera';
+        EXPRESSIONS.forEach(n => updateBar(n, 0, false));
+        lastTop = null;
+        return;
+      }
+
+      // Use the largest face for the panel
+      const main = detections.reduce((a, b) =>
+        a.detection.box.area > b.detection.box.area ? a : b
+      );
+      const top = topExpression(main.expressions);
+
+      if (top.name !== lastTop) {
+        emojiEl.classList.add('pop');
+        setTimeout(() => emojiEl.classList.remove('pop'), 200);
+        lastTop = top.name;
+      }
+
+      emojiEl.textContent = EMOJI[top.name];
+      labelEl.textContent = top.name.charAt(0).toUpperCase() + top.name.slice(1);
+      confEl.textContent = `Confidence ${Math.round(top.value * 100)}%`;
+
+      EXPRESSIONS.forEach(n => updateBar(n, main.expressions[n], n === top.name));
+    }
+
+    function updateFps() {
+      frames++;
+      const now = performance.now();
+      if (now - lastFpsTime >= 1000) {
+        fpsEl.textContent = Math.round((frames * 1000) / (now - lastFpsTime));
+        frames = 0;
+        lastFpsTime = now;
+      }
+    }
+
+    async function detectLoop() {
+      if (!running) return;
+      try {
+        const options = new faceapi.TinyFaceDetectorOptions({
+          inputSize: 320,
+          scoreThreshold: 0.5
+        });
+        const detections = await faceapi
+          .detectAllFaces(video, options)
+          .withFaceLandmarks()
+          .withFaceExpressions();
+
+        drawOverlay(detections);
+        updatePanel(detections);
+        updateFps();
+      } catch (err) {
+        console.error('Detection error:', err);
+      }
+      if (running) requestAnimationFrame(detectLoop);
+    }
+
+    function takeSnapshot() {
+      const shot = document.createElement('canvas');
+      shot.width = video.videoWidth;
+      shot.height = video.videoHeight;
+      const sctx = shot.getContext('2d');
+      sctx.drawImage(video, 0, 0, shot.width, shot.height);
+      sctx.drawImage(canvas, 0, 0, shot.width, shot.height);
+      shot.toBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `expression-${Date.now()}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, 'image/png');
+    }
+
+    startBtn.addEventListener('click', startCamera);
+    stopBtn.addEventListener('click', stopCamera);
+    snapBtn.addEventListener('click', takeSnapshot);
+  </script>
+</body>
+</html>
